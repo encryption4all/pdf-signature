@@ -31,8 +31,9 @@ using identity-based cryptography, with Yivi doing the identity authentication.
   PKG this backend calls. `pg-core` and `@e4a/pg-wasm` have to move in lockstep,
   and `COMPATIBILITY.md` there governs the `/v2` endpoints.
 - `encryption4all/postguard`'s `cryptify/` directory is this fork's upstream and
-  the reference for how a Rust-backend/TS-frontend service is laid out here. A
-  fix to shared upload plumbing usually belongs there first.
+  the layout reference for the backend half. It is Rust-only, so the frontend
+  here has no counterpart there. A fix to shared upload plumbing usually belongs
+  there first.
 - `encryption4all/ibs` holds the identity-based signature schemes the signatures
   come from. It is not a direct dependency, `pg-core` pulls it in, but a change to
   the scheme still reaches this repo.
@@ -43,10 +44,10 @@ using identity-based cryptography, with Yivi doing the identity authentication.
 
 Not in this file. The config keys, the build and test commands, the
 dependency-bump traps and the Electron packaging invariants are documented at
-<https://docs.postguard.eu/repos/pdf-signature> (source repo
-`encryption4all/postguard-docs`, page added in postguard-docs#127). A durable
-check an agent should be held to is a rule in the host's rule bundle, not a
-section here.
+<https://docs.postguard.eu/repos/pdf-signature.html> (source repo
+`encryption4all/postguard-docs`; the page lands when postguard-docs#127 merges,
+and the link does not resolve before that). A durable check an agent should be
+held to is a rule in the host's rule bundle, not a section here.
 
 The corpus this file used to be is in git history: 4,811 bytes at
 `795cebe419f04df841930aab287966792e283f0f`, the last revision carrying it
