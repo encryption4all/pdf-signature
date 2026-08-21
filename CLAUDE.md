@@ -1,82 +1,56 @@
-# Agent notes (migrated from the dobby memory repo)
+# pdf-signature
 
-## Overview
-`encryption4all/pdf-signature` is a fork of `cryptify`, sharing the same README,
-but it is its own monorepo with a different frontend:
-- `cryptify-back-end/`: Rust + Rocket service (the IRMA-gated signing backend),
-  the same lineage as cryptify's backend.
-- `cryptify-front-end/`: CRA + craco React app, also wrapped as an Electron build.
+Signing and signature verification on PostGuard's identity-based cryptography: a
+sender discloses an email attribute with Yivi, the PKG hands back a signing key
+for that identity, and the file is sealed with a signature a recipient checks
+against the identity rather than against a certificate. Two projects in one tree:
+`cryptify-back-end/` (Rust, Rocket) serves the chunked upload API and asks the
+PKG for signing parameters, and `cryptify-front-end/` (React through craco, also
+packaged as an Electron app) seals and unseals through `@e4a/pg-wasm`.
 
-## Repo status
-Fork of cryptify. Issues are enabled and can be filed. The fork has `push:false`
-for the automation's GitHub App install, so the bot cannot open PRs on this repo
-directly; surface fixable findings as an issue instead, or hand off for a manual
-PR. No `pr-title.yml`. No release automation.
+The repo is a fork of `cryptify` and still carries its directory names and much
+of its upload plumbing. There is no PDF-specific code in the tree yet: the name
+states the intent, and what runs today seals and shares any file.
 
-## Config
-Backend config in `conf/config.toml` (prod) and `conf/config.dev.toml` (dev).
-Keys: `server_url`, `address`, `data_dir`, `email_from`, `smtp_*`,
-`allowed_origins`, `pkg_url`, but unlike cryptify this repo uses an
-`smtp_credentials` array instead of separate smtp user/pass keys.
+## Where it sits
 
-## Build / verify
-- **No CI workflow.** `.github/` doesn't exist. Call out "no CI, manual review"
-  in every PR body.
-- **Tests exist; run them.** Backend: `cargo test` runs the `#[cfg(test)]`
-  suite in `cryptify-back-end/src/main.rs` (incl. `cryptify_token_matches`).
-  Frontend: `npm run test:electron` runs `test/sw.test.js` +
-  `test/windowConfig.test.js` via `node --test`. (`npm test` maps to
-  `craco test`, which finds no specs because these files live in `test/`, not
-  `src/`, and use `node --test` rather than jest.) Verify the backend with
-  `cargo test` + `cargo build` + `cargo fmt --check`; verify the frontend with
-  `npm run test:electron` + `npm run build-main`.
-- **Frontend `npm install` needs `--legacy-peer-deps`.** React peer mismatches
-  (e.g. react-file-drop wants an older react) block strict resolution.
-- Frontend dev server runtime errors are expected without a backend running
-  (`/v2/sign/parameters`, `/v2/upload/init` throw "Failed to fetch"); the bundle
-  loading is the smoke-test signal.
-- **`npm install` regenerates both `package-lock.json` and `yarn.lock`**
-  coherently; don't fight it, commit both.
+One company, two GitHub orgs. `encryption4all` is the vehicle the PostGuard
+research project used to apply for grants, kept as an org after Yivi bought
+PostGuard to commercialise it; `privacybydesign` is the Yivi/IRMA lineage. The
+split is historical, not organisational: same company, same maintainers, same
+review conventions, and we are maintainers on this repo rather than outside
+contributors.
 
-## Dependency-bump gotchas (major-version API shape)
-- `pg-core` (backend) and `@e4a/pg-wasm` (frontend) must move in lockstep: the
-  backend `Unsealer` parses files sealed by the frontend.
-- rand 0.10: `thread_rng().gen()` becomes `rng().random()`; the extension trait
-  is now `RngExt`, not `Rng`.
-- sha2/digest 0.11: the output array no longer implements `LowerHex`, so
-  `format!("{:x}", h.finalize())` breaks; use the `bytes_to_hex` helper already
-  in `main.rs`.
-- webpack must be >= ~5.96 to parse `pg-wasm` 0.6's wasm (wasm-bindgen reference
-  types); older webpack fails with `Module parse failed: parseVec could not cast
-  the value`.
-- TypeScript is capped at 5.x: react-scripts 5's
-  fork-ts-checker-webpack-plugin@6.5.3 crashes on TS 6.
-- yivi 1.0 (yivi-frontend-packages) switched to named exports (`import {
-  YiviCore } from ...`) and ships real TS types; session option callbacks need
-  typed-compatible signatures. `SessionMappings.sessionToken` is optional, don't
-  destructure `{ sessionToken }` off it blindly.
-- `yivi-web` is a direct import in the frontend, not just transitive; keep it
-  declared as a direct dependency.
-- `webpack-dev-server` cannot go to 5.x while on react-scripts 5: it passes the
-  removed `https:` option, which WDS 5 schema validation rejects and crashes
-  `npm start`. Dev-only; needs a CRA to Vite migration to fix properly.
-- `elliptic` has no patched release for a known low-severity advisory; it's
-  pulled via node-polyfill-webpack-plugin -> node-stdlib-browser ->
-  crypto-browserify, but the app never imports node `crypto`, so it's never
-  bundled. Don't keep retrying an override for it.
+This repo belongs to PostGuard, which is end-to-end encrypted email and files
+using identity-based cryptography, with Yivi doing the identity authentication.
 
-## Electron
-- Hardened `BrowserWindow`: `nodeIntegration:false`, `contextIsolation:true`,
-  `sandbox:true`, with a `public/preload.js` bridge. The renderer (React in
-  `src/`) uses no runtime Node APIs; every `process.env` reference is a
-  CRA/webpack build-time constant.
-- **`build.files` in `package.json` must include the directory holding `main`**
-  (`public/`), or electron-builder only force-includes the main file itself and
-  silently drops sibling `require`d files (e.g. `windowConfig`, `preload.js`);
-  packaged builds crash with `MODULE_NOT_FOUND`. A regression test in
-  `test/windowConfig.test.js` asserts `build.files` covers the dir holding
-  `main`. Note `./build/*` in `build.files` is top-level-only, not `**/*`, a
-  separate latent gap for `build/static/` that hasn't been addressed.
-- **Electron packaging cannot be verified on an aarch64/no-display workspace.**
-  An actual `electron-builder` run is the only way to confirm packaging fixes;
-  treat local verification here as necessarily incomplete.
+## Repos to consider before changing this one
+
+- `encryption4all/postguard` is the root of the family: `pg-core` (this backend's
+  dependency), `pg-wasm` (behind the frontend's `@e4a/pg-wasm`) and `pg-pkg`, the
+  PKG this backend calls. `pg-core` and `@e4a/pg-wasm` have to move in lockstep,
+  and `COMPATIBILITY.md` there governs the `/v2` endpoints.
+- `encryption4all/postguard`'s `cryptify/` directory is this fork's upstream and
+  the reference for how a Rust-backend/TS-frontend service is laid out here. A
+  fix to shared upload plumbing usually belongs there first.
+- `encryption4all/ibs` holds the identity-based signature schemes the signatures
+  come from. It is not a direct dependency, `pg-core` pulls it in, but a change to
+  the scheme still reaches this repo.
+- `privacybydesign/yivi-frontend-packages` publishes the `@privacybydesign/yivi-*`
+  packages the frontend's disclosure session uses.
+
+## Where the operational knowledge is
+
+Not in this file. The config keys, the build and test commands, the
+dependency-bump traps and the Electron packaging invariants are documented at
+<https://docs.postguard.eu/repos/pdf-signature> (source repo
+`encryption4all/postguard-docs`, page added in postguard-docs#127). A durable
+check an agent should be held to is a rule in the host's rule bundle, not a
+section here.
+
+The corpus this file used to be is in git history: 4,811 bytes at
+`795cebe419f04df841930aab287966792e283f0f`, the last revision carrying it
+(`git show 795cebe:CLAUDE.md`).
+
+This repo has no CI, so nothing gates a push. `cryptify-front-end/test/claudeMd.test.js`
+holds this file to 4,000 bytes whenever the suite is run.
